@@ -1,14 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { defaultMethod, enabledSections, profiles, profileOf, screenUrl, summarize, type Participant, type Study, type StudyMeta, type Section } from "./studyModel";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { defaultMethod, enabledSections, profiles, profileOf, screenUrl, summarize, type Participant, type Rating, type Study, type StudyMeta, type Section } from "./studyModel";
 import { downloadStudy, importStudy } from "./studyFiles";
 
 export type Area = "prep" | "template" | "metrics" | "files";
 export const areaLabels = { catalog: "Mis estudios", prep: "Preparación", template: "Entrevistas", metrics: "Resultados", files: "Archivos" } as const;
 
-export function StudyNavigation({ area, name, go }: { area: Area | "catalog"; name: string; go: (a: Area | "catalog") => void }) {
+export function StudyNavigation({ area, go }: { area: Area | "catalog"; go: (a: Area | "catalog") => void }) {
   return <aside className="study-sidebar">
-    <div className="study-brand"><span aria-hidden="true">Eu</span>Encuesta de usuario</div>
-    {name && <div className="study-current"><small>ESTUDIO</small><strong>{name}</strong></div>}
+    <div className="study-brand">UserTest</div>
     <nav className="study-nav" aria-label="Espacio de investigación">
       {(Object.keys(areaLabels) as (keyof typeof areaLabels)[]).map(key =>
         <button type="button" key={key} aria-current={area === key ? "page" : undefined} onClick={() => go(key)}>{areaLabels[key]}</button>)}
@@ -24,6 +23,58 @@ export function PageHeading({ title, description, children }: { title: string; d
 
 export function Field({ name, children }: { name: string; children: ReactNode }) {
   return <label className="study-field">{name}{children}</label>;
+}
+
+const ratingColors: Record<Rating, string> = {
+  1: "#c73842",
+  2: "#d76524",
+  3: "#d49813",
+  4: "#72a932",
+  5: "#26824f",
+};
+
+export function RatingSlider({ label, options, value, onChange }: {
+  label: string;
+  options: readonly { value: Rating; label: string }[];
+  value?: Rating;
+  onChange: (value: Rating) => void;
+}) {
+  const id = useId();
+  const position = value ?? 3;
+  const selected = options.find(option => option.value === value);
+  const style = {
+    "--rating-color": value ? ratingColors[value] : "#81788f",
+    "--rating-position": `${(position - 1) * 25}%`,
+  } as CSSProperties;
+
+  return <div className="rating-slider" style={style}>
+    <div className="rating-slider-header">
+      <label htmlFor={id}>{label}</label>
+      <span className="rating-slider-value">{selected ? `${selected.value} · ${selected.label}` : "Sin valorar"}</span>
+    </div>
+    <input
+      id={id}
+      type="range"
+      min={1}
+      max={5}
+      step={1}
+      value={position}
+      aria-valuetext={selected ? `${selected.value} de 5, ${selected.label}` : "Sin valorar"}
+      onChange={event => onChange(event.currentTarget.valueAsNumber as Rating)}
+      onClick={() => { if (value === undefined) onChange(position); }}
+      onKeyDown={event => {
+        if (value !== undefined || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onChange(position);
+      }}
+    />
+    <div className="rating-slider-scale" aria-hidden="true">
+      {options.map(option => <span key={option.value}>{option.value}</span>)}
+    </div>
+    <div className="rating-slider-labels">
+      <span>{options[0]?.label}</span><span>{options[options.length - 1]?.label}</span>
+    </div>
+  </div>;
 }
 
 export function ScriptPreview({ section, sections, select }: { section?: Section; sections: Section[]; select: (id: string) => void }) {

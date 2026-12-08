@@ -1,5 +1,5 @@
 import { defaultMethod, enabledSections, outcomes, profiles, profileOf, screenUrl, summarize, type Profile, type CaptureMode, type ValidationType, type Participant, type Question, type Rating, type Section, type Study, type StudyMeta, type Outcome } from "./studyModel";
-import { type Area, areaLabels, PageHeading, Field, Preparation, ResultsOverview, Files, ScriptPreview, StudyNavigation } from "./StudyWorkspace";
+import { type Area, areaLabels, PageHeading, Field, Preparation, RatingSlider, ResultsOverview, Files, ScriptPreview, StudyNavigation } from "./StudyWorkspace";
 import { importStudy, readLocalCatalog, storeCopy, localStudy, localSummaries, readDrafts, storeDraft, clearDraft } from "./studyFiles";
 import "./workspace.css";
 import { createTransferSections } from "./transferStudy";
@@ -523,20 +523,30 @@ export default function App() {
     if (!catalog.error) setStudyCatalog(catalog.studies);
   };
 
-  const openStudy = async (studyId: string, view: Area = "prep") => {
+  const showStudy = (view: Area | "interview") => {
+    setSessionList(view !== "interview");
+    setActiveView(view === "interview" ? "template" : view);
+  };
+
+  const openStudy = async (studyId: string, view: Area | "interview" = "prep") => {
     setSyncStatus("syncing");
     const version=++openVersion.current;
-    setNotice(""); setSessionList(true);
+    setNotice("");
     if(localStudy(studyId)) {
       const snapshot=readLocalCatalog()[studyId]?.study;
-      if(!snapshot) return false;
+      if (!snapshot) {
+        setSyncStatus("error");
+        setNotice("No se pudo abrir este estudio.");
+        return false;
+      }
       setStudyMeta(snapshot.meta); setSections(snapshot.sections); setParticipants(snapshot.participants);
-      setActiveStudyId(studyId); resetParticipantForm(); setSyncStatus("idle"); setSyncError(null); setActiveView(view); return true;
+      setActiveStudyId(studyId); resetParticipantForm(); setSyncStatus("idle"); setSyncError(null); showStudy(view); return true;
     }
     const remote = await loadResearchFromSupabase(studyId);
     if (version!==openVersion.current) return false;
     if (remote.error || !remote.meta || !remote.sections || !remote.participants) {
-      setSyncError(remote.error?.message || "No se pudo abrir la plantilla");
+      setSyncError(remote.error?.message || "No se pudo abrir el estudio");
+      if (isLocal) setNotice(remote.error?.message || "No se pudo abrir el estudio");
       setSyncStatus("error");
       return false;
     }
@@ -547,7 +557,7 @@ export default function App() {
     resetParticipantForm();
     setSyncError(null);
     setSyncStatus("synced");
-    setActiveView(view);
+    showStudy(view);
     return true;
   };
 
@@ -577,31 +587,6 @@ export default function App() {
     `${count} de ${total} usuarios marcaron ${option.short}`;
 
   const strongestFinding = scenarioRanking.find((item) => item.stats.values.length);
-
-  const CalmRatingControl = ({ id, validation = "functionality" }: { id: string; validation?: ValidationType }) => {
-    const options = getRatingOptions(validation);
-    return (
-      <div className="pt-1">
-
-        <div className="grid grid-cols-5 gap-2">
-          {options.map((option) => (
-            <button
-              type="button"
-              key={option.value}
-              aria-pressed={ratings[id] === option.value}
-              onClick={() => setRating(id, option.value)}
-              title={option.label}
-              className={`min-h-11 rounded-xl border px-1.5 py-2 text-center text-[10px] font-semibold leading-tight transition-all sm:text-xs ${ratings[id] === option.value ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-card text-muted-foreground hover:border-primary/60 hover:bg-primary/5 hover:text-primary"}`}
-            >
-              <span className="block text-sm font-bold">{option.value}</span>
-              <span className="mt-0.5 hidden sm:block">{option.short}</span>
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 flex justify-between text-[10px] text-muted-foreground"><span>{options[0].short}</span><span>{options[4].short}</span></div>
-      </div>
-    );
-  };
 
   const openTemplateEditor = (id?:string) => {
     setEditorPreview(false);
@@ -835,7 +820,7 @@ export default function App() {
 
   return (
     <div className="study-shell">
-      <StudyNavigation area={activeView} name={studyMeta.name} go={goToArea}/>
+      <StudyNavigation area={activeView} go={goToArea}/>
       <div className="study-content">
         <div className="study-topbar">
           <span>Espacio de investigación <span aria-hidden="true">/</span> <strong>{areaLabels[activeView]}</strong></span>
@@ -861,14 +846,27 @@ export default function App() {
             <section className="study-stack" aria-label="Estudios">
               {!visibleStudies.length && <div className="study-panel"><p>No hay estudios que coincidan con estos filtros.</p></div>}
               {visibleStudies.map(item => {
-                const open = (view: Area) => item.id === currentSummary.id ? goToArea(view) : void openStudy(item.id, view);
+                const open = (view: Area | "interview") => {
+                  if (item.id !== currentSummary.id) {
+                    void openStudy(item.id, view);
+                    return;
+                  }
+                  openVersion.current++;
+                  setNotice("");
+                  if (view === "interview") resetParticipantForm();
+                  showStudy(view);
+                };
                 const sample = (item.id === currentSummary.id ? studyMeta.method : localItems[item.id]?.study.meta.method)?.sample;
                 return <section key={item.id} className="study-panel">
                   <header><h2>{item.name}</h2><span className="study-badge">{item.status === "draft" ? "Borrador" : item.status === "active" ? "En curso" : "Archivado"}</span></header>
                   {item.description && <p>{item.description}</p>}
                   {sample && <progress value={Math.min(item.participantCount, sample)} max={sample} aria-label="Avance de entrevistas" />}
                   <p>{item.participantCount}{sample ? ` de ${sample}` : ""} entrevistas guardadas · {item.sectionCount} secciones</p>
-                  <div className="study-actions"><button className="strong" onClick={() => open("prep")}>Abrir estudio</button><button onClick={() => open("metrics")}>Resultados</button></div>
+                  <div className="study-actions">
+                    <button className="strong" onClick={() => open("interview")}>Comenzar</button>
+                    <button onClick={() => open("prep")}>Editar</button>
+                    <button onClick={() => open("metrics")}>Resultados</button>
+                  </div>
                 </section>;
               })}
             </section>
@@ -1083,7 +1081,7 @@ export default function App() {
           <div className="no-print">
             <div id="interview-journey" className="interview-heading">
               <PageHeading title={review ? "Revisar entrevista" : activeSection?.label || "Datos del participante"}
-                description={`${sesion || `Entrevista ${currentSlot}`} · Paso ${safeSectionIndex + 1} de ${totalInterviewSteps}`}>
+                description={`${studyMeta.name} · ${sesion || `Entrevista ${currentSlot}`} · Paso ${safeSectionIndex + 1} de ${totalInterviewSteps}`}>
                 <button disabled={saving} onClick={saveInterviewDraft}>Guardar y salir</button>
                 {!review && <button className="strong" onClick={() => setReview(true)}>Revisar entrevista</button>}
               </PageHeading>
@@ -1151,10 +1149,17 @@ export default function App() {
                         </details>}
                   </div>}
                   {!activeOmission && <>
-                  {captureHasScale(getSectionCapture(activeSection)) && <div className="p-5"><p className="mb-2 font-semibold">Valoración de la sección</p><CalmRatingControl id={activeSection.id}/></div>}
+                  {captureHasScale(getSectionCapture(activeSection)) && <div className="p-5">
+                    <RatingSlider label="Valoración de la sección" options={RATING_OPTIONS} value={ratings[activeSection.id]} onChange={value => setRating(activeSection.id, value)} />
+                  </div>}
                   {activeSection.tag!=="General" && <div className="space-y-4 border-b p-5 sm:px-7">
                     <fieldset><legend className="mb-2 font-semibold">Resultado observado</legend><div className="outcome-row">{outcomes.map(o=><button key={o} aria-pressed={outcomeValues[activeSection.id]===o} onClick={()=>setOutcomeValues({...outcomeValues,[activeSection.id]:o})}>{o}</button>)}</div></fieldset>
-                    <fieldset><legend className="mb-2 font-semibold">Facilidad percibida por el participante</legend><div className="outcome-row">{([1,2,3,4,5] as Rating[]).map(v=><button aria-label={"Facilidad "+v+" de 5"} key={v} aria-pressed={(easeValues[activeSection.id] ?? ratings[easeQuestion?.id || ""])===v} onClick={()=>{setEaseValues({...easeValues,[activeSection.id]:v});if(easeQuestion)setRating(easeQuestion.id,v)}}>{v}</button>)}</div><small>1 · Muy difícil　　5 · Muy fácil</small></fieldset>
+                    <RatingSlider label="Facilidad percibida por el participante" options={RATING_OPTIONS}
+                      value={easeValues[activeSection.id] ?? (easeQuestion ? ratings[easeQuestion.id] : undefined)}
+                      onChange={value => {
+                        setEaseValues(previous => ({ ...previous, [activeSection.id]: value }));
+                        if (easeQuestion) setRating(easeQuestion.id, value);
+                      }} />
                   </div>}
                   <div className="divide-y divide-border">
                     {activeSection.questions.filter(q=>q!==easeQuestion).map((question, index) => {
@@ -1164,7 +1169,8 @@ export default function App() {
                           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-muted/50 text-xs font-bold text-muted-foreground">{index + 1}</span>
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-start justify-between gap-2"><p className="max-w-3xl text-sm font-semibold leading-relaxed text-foreground">{question.text}</p></div>
-                            {capture !== "none" && <div className="mt-4 space-y-4">{captureHasDescription(capture) && <div><label className="mb-2 block text-[11px] font-semibold text-foreground">Notas del entrevistador</label><textarea value={respuestas[question.id] || ""} onChange={(event) => setRespuesta(question.id, event.target.value)} rows={3} placeholder="Escribe observaciones, frases y comportamientos relevantes…" className="w-full resize-none rounded-xl border border-border bg-input-background px-4 py-3 text-sm leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring" /></div>}{captureHasScale(capture) && <CalmRatingControl id={question.id} validation={getQuestionValidation(question)} />}</div>}
+                            {capture !== "none" && <div className="mt-4 space-y-4">{captureHasDescription(capture) && <div><label className="mb-2 block text-[11px] font-semibold text-foreground">Notas del entrevistador</label><textarea value={respuestas[question.id] || ""} onChange={(event) => setRespuesta(question.id, event.target.value)} rows={3} placeholder="Escribe observaciones, frases y comportamientos relevantes…" className="w-full resize-none rounded-xl border border-border bg-input-background px-4 py-3 text-sm leading-relaxed placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 focus:ring-ring" /></div>}{captureHasScale(capture) && <RatingSlider label={getQuestionValidation(question) === "copy" ? "Comprensión del texto" : "Valoración de la pregunta"}
+                              options={getRatingOptions(getQuestionValidation(question))} value={ratings[question.id]} onChange={value => setRating(question.id, value)} />}</div>}
                           </div>
                         </div>
                       </div>;
