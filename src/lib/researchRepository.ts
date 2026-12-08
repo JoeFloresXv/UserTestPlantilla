@@ -189,16 +189,24 @@ export async function listResearchStudies() {
   return { studies, error: null };
 }
 
-export async function saveParticipantToSupabase(input: { sections: LocalSection[]; meta?: StudyMeta; participantNumber: number; localId: string; outcomes?: Record<string,Outcome>; ease?: Record<string,Rating>; nombre: string; edad: string; fecha: string; sesion: string; checks: Record<string, boolean>; respuestas: Record<string, string>; ratings: Record<string, number> }) {
-  const template = await syncStudyTemplate(input.sections, input.meta);
-  if (template.error || !template.studyId) return template.error || new Error("No se pudo sincronizar la plantilla");
-  const map = readMap();
-  let remoteParticipantId = map.participants[input.localId];
-  if (!remoteParticipantId) {
-    const { data, error } = await supabase!.from("participants").select("id").eq("study_id", template.studyId).eq("participant_number", input.participantNumber).maybeSingle();
-    if (error) return error;
-    remoteParticipantId = data?.id || crypto.randomUUID();
+// Store optional capture details in the existing notes field so older databases remain readable.
+const sectionNotePrefix = "encuesta:v1:";
+
+function sectionNote(value: string): { note: string; omission?: string; tags?: string } {
+  if (value.startsWith(sectionNotePrefix)) {
+    try {
+      const decoded = JSON.parse(value.slice(sectionNotePrefix.length));
+      if (typeof decoded?.note === "string" && typeof decoded.omission === "string" && typeof decoded.tags === "string") return decoded;
+    } catch { /* Preserve notes from existing clients. */ }
   }
+  return { note: value };
+}
+
+export async function saveParticipantToSupabase(input: { sections: LocalSection[]; meta?: StudyMeta; participantNumber: number; localId: string; studyId?: string; outcomes?: Record<string,Outcome>; ease?: Record<string,Rating>; nombre: string; edad: string; fecha: string; sesion: string; checks: Record<string, boolean>; respuestas: Record<string, string>; ratings: Record<string, number> }) {
+  const template = await syncStudyTemplate(input.sections, input.meta, input.studyId);
+  if (template.error || !template.studyId) return template.error || new Error("No se pudo sincronizar la plantilla");
+  const map = readMap(template.studyId);
+  const remoteParticipantId = map.participants[input.localId] || input.localId;
   const { error: participantError } = await supabase!.from("participants").upsert({ id: remoteParticipantId, study_id: template.studyId, participant_number: input.participantNumber, name: input.nombre, age: input.edad, session_code: input.sesion, session_date: input.fecha || null, demographics: input.checks, status: "complete", updated_at: new Date().toISOString() });
   if (participantError) return participantError;
   map.participants[input.localId] = remoteParticipantId;
@@ -209,8 +217,22 @@ export async function saveParticipantToSupabase(input: { sections: LocalSection[
     const { error } = await supabase!.from("participant_answers").upsert(answerRows, { onConflict: "participant_id,question_id" });
     if (error) return error;
   }
-  const sectionNoteRows = input.sections.map((section) => ({ participant_id: remoteParticipantId, section_id: template.sectionIds[section.id], note: input.respuestas[`${section.id}_notas`] || "",
-    ...(input.outcomes?.[section.id] || input.ease?.[section.id] ? { outcome: input.outcomes?.[section.id] || null, ease: input.ease?.[section.id] || null } : {}), updated_at: new Date().toISOString() }));
+  const sectionNoteRows = input.sections.map(section => {
+    const note = input.respuestas[`${section.id}_notas`] || "";
+    const omission = input.respuestas[`${section.id}_omision`] || "";
+    const tags = input.respuestas[`${section.id}_etiquetas`] || "";
+    return {
+      participant_id: remoteParticipantId,
+      section_id: template.sectionIds[section.id],
+      note: omission || tags || note.startsWith(sectionNotePrefix)
+        ? sectionNotePrefix + JSON.stringify({ note, omission, tags })
+        : note,
+      ...(omission || input.outcomes?.[section.id] || input.ease?.[section.id] ? {
+        outcome: input.outcomes?.[section.id] || null, ease: input.ease?.[section.id] || null,
+      } : {}),
+      updated_at: new Date().toISOString(),
+    };
+  });
   if (sectionNoteRows.length) {
     const { error } = await supabase!.from("participant_section_notes").upsert(sectionNoteRows, { onConflict: "participant_id,section_id" });
     if (error) return error;
@@ -269,7 +291,10 @@ export async function loadResearchFromSupabase(requestedStudyId?: string) {
     const outcomes: Record<string, Outcome> = {};
     const ease: Record<string, Rating> = {};
     (answerResult.data || []).filter((answer: any) => answer.participant_id === participant.id).forEach((answer: any) => { respuestas[answer.question_id] = answer.answer; if (answer.interviewer_note) respuestas[`${answer.question_id}_registro`] = answer.interviewer_note; });
-    (sectionNoteResult.data || []).filter((note: any) => note.participant_id === participant.id).forEach((note: any) => { respuestas[`${note.section_id}_notas`] = note.note;
+    (sectionNoteResult.data || []).filter((note: any) => note.participant_id === participant.id).forEach((note: any) => { const captured = sectionNote(note.note || "");
+      respuestas[`${note.section_id}_notas`] = captured.note;
+      if (captured.omission) respuestas[`${note.section_id}_omision`] = captured.omission;
+      if (captured.tags) respuestas[`${note.section_id}_etiquetas`] = captured.tags;
       if (note.outcome) outcomes[note.section_id] = note.outcome;
       if (note.ease) ease[note.section_id] = note.ease; });
     const participantRatings: Record<string, number> = {};

@@ -9,7 +9,11 @@ export function readLocalCatalog(): Record<string, Saved> {
   const items: Record<string, Saved> = {};
   for (let i=0; i<localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key?.startsWith(prefix)) items[key.slice(prefix.length)] = JSON.parse(localStorage.getItem(key)!);
+    if (!key?.startsWith(prefix)) continue;
+    try {
+      const item = JSON.parse(localStorage.getItem(key)!);
+      if (item?.study?.meta && Array.isArray(item.study.sections) && Array.isArray(item.study.participants)) items[key.slice(prefix.length)] = item;
+    } catch { /* One invalid browser copy should not prevent opening the workspace. */ }
   }
   return items;
 }
@@ -19,7 +23,7 @@ export function storeCopy(id: string, study: Study) {
 export const localStudy = (id: string) => id.startsWith("local-");
 export function localSummaries(items: Record<string, Saved>): StudySummary[] {
   return Object.entries(items).map(([id, {study, updatedAt}]) => ({
-    ...study.meta, id, updatedAt, status: "draft" as const, sectionCount: study.sections.length,
+    ...study.meta, id, updatedAt, status: study.participants.length ? "active" as const : "draft" as const, sectionCount: study.sections.length,
     questionCount: study.sections.reduce((n,s) => n+s.questions.length,0), participantCount: study.participants.length
   }));
 }
@@ -63,4 +67,32 @@ export async function importStudy(file: File): Promise<Study> {
   const ids = study.sections.flatMap(s=>[s.id,...s.questions.map((q: {id:string})=>q.id)]);
   if (ids.length!==new Set(ids).size || new Set(study.participants.map(p=>p.id)).size!==study.participants.length) throw new Error(bad);
   return study as Study;
+}
+
+type InterviewDraft = { participant: Participant; sectionId: string | null };
+const draftKey = (studyId: string) => `ux-research-draft:${studyId}`;
+
+export function readDrafts(studyId: string): InterviewDraft[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey(studyId)) || "[]");
+    return (Array.isArray(saved) ? saved : [saved]).filter(item =>
+      item && validParticipant(item.participant) && (item.sectionId === null || safeId(item.sectionId))
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function storeDraft(studyId: string, draft: InterviewDraft) {
+  const drafts = readDrafts(studyId).filter(item => item.participant.id !== draft.participant.id);
+  localStorage.setItem(draftKey(studyId), JSON.stringify([draft, ...drafts]));
+}
+
+export function clearDraft(studyId: string, participantId: string) {
+  const remaining = readDrafts(studyId).filter(item => item.participant.id !== participantId);
+  if (remaining.length) {
+    localStorage.setItem(draftKey(studyId), JSON.stringify(remaining));
+  } else {
+    localStorage.removeItem(draftKey(studyId));
+  }
 }

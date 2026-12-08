@@ -48,6 +48,12 @@ export interface StudyMeta {
 }
 
 
+export const profiles = { frecuente: "Uso frecuente", ocasional: "Uso ocasional" } as const;
+export type Profile = keyof typeof profiles;
+export function profileOf(participant: Pick<Participant, "checks">): Profile | undefined {
+  return (Object.keys(profiles) as Profile[]).find(profile => participant.checks?.[`perfil_${profile}`]);
+}
+
 export const outcomes = ["Sin ayuda", "Con ayuda", "Incompleta"] as const;
 export type Outcome = typeof outcomes[number];
 export interface Method {
@@ -68,9 +74,10 @@ export function screenUrl(value?: string) {
   return undefined;
 }
 export function summarize(section: Section, participants: Participant[]) {
-  const observed = participants.map(p => p.outcomes?.[section.id]).filter(Boolean);
+  const captured = participants.filter(p => !p.respuestas?.[`${section.id}_omision`]);
+  const observed = captured.map(p => p.outcomes?.[section.id]).filter(Boolean);
   const easeQuestion = section.questions.find(q => q.capture === "scale" && q.text.startsWith("Del 1 al 5, ¿qué tan fácil o difícil"));
-  const ratings = participants.map(p => p.ease?.[section.id] ?? (easeQuestion && p.ratings?.[easeQuestion.id])).filter((v): v is Rating => v !== undefined);
+  const ratings = captured.map(p => p.ease?.[section.id] ?? (easeQuestion && p.ratings?.[easeQuestion.id])).filter((v): v is Rating => v !== undefined);
   return { observed: observed.length, independent: observed.filter(o => o === "Sin ayuda").length,
     rated: ratings.length, sum: ratings.reduce<number>((a,b) => a+b,0) };
 }
