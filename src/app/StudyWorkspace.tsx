@@ -43,7 +43,7 @@ export function RatingSlider({ label, options, value, onChange }: {
   const position = value ?? 3;
   const selected = options.find(option => option.value === value);
   const style = {
-    "--rating-color": value ? ratingColors[value] : "#81788f",
+    "--rating-color": value ? ratingColors[value] : "#667a92",
     "--rating-position": `${(position - 1) * 25}%`,
   } as CSSProperties;
 

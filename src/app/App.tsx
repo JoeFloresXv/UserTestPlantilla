@@ -159,7 +159,7 @@ const DEMOGRAFICOS = [
 ];
 
 const TAG_COLORS: Record<string, string> = {
-  General: "bg-indigo-50 text-indigo-700 border border-indigo-200",
+  General: "bg-blue-50 text-blue-700 border border-blue-200",
   Escenario: "bg-amber-50 text-amber-700 border border-amber-200",
   Dashboard: "bg-emerald-50 text-emerald-700 border border-emerald-200",
   Préstamos: "bg-sky-50 text-sky-700 border border-sky-200",
@@ -709,7 +709,7 @@ export default function App() {
         ${section.questions.length ? section.questions.map((question, questionIndex) => `<div style="margin:9px 0;padding:9px 11px;border:1px solid #e5e7eb;border-radius:7px;page-break-inside:avoid;"><div style="font-size:11px;font-weight:700;">${questionIndex + 1}. ${escapeHtml(question.text || "Pregunta sin texto")}</div><div style="font-size:9px;color:#6b7280;margin-top:4px;">Validación: ${escapeHtml(getValidationLabel(question))} · Registro: ${escapeHtml(getCaptureLabel(getQuestionCapture(section, question)))}</div></div>`).join("") : `<p style="font-size:11px;color:#6b7280;font-style:italic;">Esta sección todavía no tiene preguntas.</p>`}
       </section>`).join("");
     const node = document.createElement("div");
-    node.innerHTML = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111827;background:#fff;width:720px;line-height:1.45;"><header style="background:#1A1F36;color:#fff;border-radius:10px;padding:18px 20px;margin-bottom:16px;"><div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.72;">Plantilla de user testing</div><div style="font-size:22px;font-weight:700;margin-top:4px;">${escapeHtml(studyMeta.name || "Plantilla sin nombre")}</div><div style="font-size:11px;opacity:.78;margin-top:5px;">${escapeHtml(studyMeta.teamName || "Equipo no definido")} · ${escapeHtml(studyMeta.flowName || "Flujo no definido")}</div></header><section style="font-size:11px;margin-bottom:16px;page-break-inside:avoid;"><p style="margin:0 0 5px;"><strong>Creada por:</strong> ${textBlock(studyMeta.creatorName)}</p><p style="margin:0 0 5px;"><strong>Descripción:</strong> ${textBlock(studyMeta.description)}</p><p style="margin:0;"><strong>Contenido:</strong> ${sections.length} secciones · ${sections.reduce((total, section) => total + section.questions.length, 0)} preguntas · 0 participantes</p></section>${sectionsHtml}</div>`;
+    node.innerHTML = `<div style="font-family:Arial,Helvetica,sans-serif;color:#111827;background:#fff;width:720px;line-height:1.45;"><header style="background:#132b49;color:#fff;border-radius:10px;padding:18px 20px;margin-bottom:16px;"><div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.72;">Plantilla de user testing</div><div style="font-size:22px;font-weight:700;margin-top:4px;">${escapeHtml(studyMeta.name || "Plantilla sin nombre")}</div><div style="font-size:11px;opacity:.78;margin-top:5px;">${escapeHtml(studyMeta.teamName || "Equipo no definido")} · ${escapeHtml(studyMeta.flowName || "Flujo no definido")}</div></header><section style="font-size:11px;margin-bottom:16px;page-break-inside:avoid;"><p style="margin:0 0 5px;"><strong>Creada por:</strong> ${textBlock(studyMeta.creatorName)}</p><p style="margin:0 0 5px;"><strong>Descripción:</strong> ${textBlock(studyMeta.description)}</p><p style="margin:0;"><strong>Contenido:</strong> ${sections.length} secciones · ${sections.reduce((total, section) => total + section.questions.length, 0)} preguntas · 0 participantes</p></section>${sectionsHtml}</div>`;
     node.style.position = "absolute"; node.style.left = "0"; node.style.top = "0"; node.style.width = "720px"; node.style.background = "#fff"; node.style.zIndex = "-1"; node.style.pointerEvents = "none"; document.body.appendChild(node); return node;
   };
 
@@ -719,7 +719,7 @@ export default function App() {
     const ratingLabel = (value?: number) => RATING_OPTIONS.find((option) => option.value === value)?.label || "Sin registrar";
     const participantSections = participants.map((participant, index) => `
       <section style="page-break-before: ${index ? "always" : "auto"}; padding-top: 8px;">
-        <div style="background:#1A1F36;color:#fff;border-radius:10px;padding:14px 16px;margin-bottom:14px;">
+        <div style="background:#132b49;color:#fff;border-radius:10px;padding:14px 16px;margin-bottom:14px;">
           <div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;opacity:.7;">Participante ${index + 1}</div>
           <div style="font-size:20px;font-weight:700;margin-top:3px;">${escapeHtml((anonymous ? participant.sesion : participant.nombre || participant.sesion) || `Participante ${index + 1}`)}</div>
           <div style="font-size:11px;opacity:.75;margin-top:4px;">${escapeHtml(participant.sesion || "Sin código")} · ${escapeHtml(participant.fecha || "Sin fecha")}${anonymous ? "" : " · " + escapeHtml(participant.edad || "Edad no registrada")}</div>
